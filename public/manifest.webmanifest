@@ -1,0 +1,19 @@
+{
+  "name": "Meus Gastos",
+  "short_name": "Gastos",
+  "description": "Controle pessoal de gastos. Os dados ficam só no aparelho.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "./#/inicio",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#e9edf2",
+  "theme_color": "#1d3fbf",
+  "icons": [
+    { "src": "icons/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

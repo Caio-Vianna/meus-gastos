@@ -1,0 +1,16 @@
+node_modules/
+dist/
+*.local
+.vite/
+coverage/
+
+# Dados reais nunca entram no repositório
+*.txt
+*.ofx
+*.OFX
+*.csv
+*.CSV
+meus-gastos-backup-*.json
+backup*.json
+backups/
+dados-reais/

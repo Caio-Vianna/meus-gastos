@@ -1,6 +1,6 @@
 # Instalar o Meus Gastos no iPhone
 
-Endereço do app: **https://USUARIO.github.io/meus-gastos/**
+Endereço do app: **https://caio-vianna.github.io/meus-gastos/**
 
 O site é público, mas **os seus gastos nunca saem do iPhone**: ficam guardados no próprio aparelho (IndexedDB). O app não tem
 login, não manda nada para a internet e funciona sem conexão depois da primeira abertura.
@@ -100,5 +100,5 @@ estão.
 - **O app abriu vazio**: provavelmente foi aberto no Safari em vez do ícone (são armazenamentos separados).
 - **"Armazenamento persistente não garantido"** em Ajustes: com o app instalado na Tela de Início, o iOS costuma manter os dados;
   mantenha os backups em dia de qualquer forma.
-- **Privacidade do endereço**: todos os sites `USUARIO.github.io/...` da mesma conta do GitHub compartilham a mesma origem no
+- **Privacidade do endereço**: todos os sites `caio-vianna.github.io/...` da mesma conta do GitHub compartilham a mesma origem no
   navegador. No app instalado no iPhone os dados ficam separados do Safari, mas evite publicar páginas de terceiros nessa conta.

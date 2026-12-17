@@ -2,7 +2,7 @@
 
 Controle pessoal de gastos para iPhone, em português do Brasil. É um PWA: instala na Tela de Início e funciona offline.
 
-**Para instalar no iPhone, veja [INSTALAR-NO-IPHONE.md](INSTALAR-NO-IPHONE.md).**
+App: **https://caio-vianna.github.io/meus-gastos/** · Para instalar no iPhone, veja [INSTALAR-NO-IPHONE.md](INSTALAR-NO-IPHONE.md).
 
 ## Privacidade
 

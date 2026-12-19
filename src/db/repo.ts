@@ -1,4 +1,5 @@
 import { db, novoId, type Cartao, type Categoria, type Gasto, type Origem, type Regra, type TipoCartao } from './db';
+import { sugerirCategoria } from '../lib/categorizar';
 import { normalizarTexto, regraCasa } from '../lib/regras';
 import { limitesDoMes, mesDe } from '../lib/dates';
 import { alertasDoMes, alertasNovos, type Alerta } from '../lib/limites';
@@ -196,6 +197,25 @@ export async function aplicarRegraAosSemCategoria(texto: string, categoriaId: st
   const agora = new Date().toISOString();
   await db.gastos.bulkUpdate(alvos.map((g) => ({ key: g.id, changes: { categoriaId, atualizadoEm: agora } })));
   return alvos.length;
+}
+
+/**
+ * Separa os gastos sem categoria que já estão no app, pelas regras e palavras comuns.
+ * Quem já tem categoria não muda. Devolve quantos foram separados.
+ */
+export async function separarSemCategoria(): Promise<number> {
+  return db.transaction('rw', db.gastos, db.regras, db.categorias, async () => {
+    const [regras, categorias] = await Promise.all([db.regras.toArray(), db.categorias.toArray()]);
+    const atualizadoEm = new Date().toISOString();
+    let n = 0;
+    for (const g of await db.gastos.filter((x) => x.categoriaId === null).toArray()) {
+      const s = sugerirCategoria(g.descricao, regras, categorias);
+      if (!s) continue;
+      await db.gastos.update(g.id, { categoriaId: s.categoriaId, atualizadoEm });
+      n++;
+    }
+    return n;
+  });
 }
 
 // ---------- Pendências da importação ("A revisar") ----------

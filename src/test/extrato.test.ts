@@ -189,7 +189,7 @@ describe('comparação com os gastos do app', () => {
   it('aplica as regras e desmarca pagamento de fatura', async () => {
     const c = await conciliar([linha(1, '2026-12-10', 'UBER *TRIP', -1840), linha(2, '2026-12-10', 'PAGAMENTO DE FATURA', -90000)]);
     const transporte = (await db.categorias.toArray()).find((x) => x.nome === 'Transporte')!.id;
-    expect(c.itens[0]).toMatchObject({ categoriaId: transporte, regra: 'uber', marcado: true });
+    expect(c.itens[0]).toMatchObject({ categoriaId: transporte, porque: 'regra "uber"', marcado: true });
     expect(c.itens[1]).toMatchObject({ marcado: false });
     expect(c.itens[1].aviso).toMatch(/fatura/);
   });

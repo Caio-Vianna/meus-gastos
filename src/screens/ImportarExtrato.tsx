@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { adicionarDoExtrato, prepararConciliacao, resumirConciliacao, DIAS_TOLERANCIA, type Conciliacao, type ItemConciliacao } from '../db/extrato';
 import { gravarAjuste, lerAjuste } from '../db/repo';
 import { corCss } from '../lib/cores';
-import { formatarData } from '../lib/dates';
+import { formatarData, mesDe, nomeDoMes } from '../lib/dates';
 import {
   adivinharMapa,
   aplicarMapa,
@@ -10,6 +10,7 @@ import {
   decodificar,
   lerCSV,
   lerOFX,
+  pularPreambulo,
   pareceOFX,
   type ExtratoLido,
   type MapaCSV,
@@ -19,6 +20,7 @@ import { Folha } from '../ui/componentes';
 import { useCartoes, useCategorias, useMapaCartoes, useMapaCategorias } from '../ui/dados';
 import { ChipsCartoes } from '../ui/cartoes';
 import { nomeCartao } from '../lib/cartoes';
+import { ir } from '../ui/rota';
 import { useToast } from '../ui/toast';
 
 const LIMITE_ARQUIVO = 10 * 1024 * 1024;
@@ -31,7 +33,7 @@ type Passo =
   | { tipo: 'conferir'; conc: Conciliacao; escolhidas: Set<string> };
 
 /** Botão "Importar extrato" + escolha de colunas (CSV) + conferência antes de adicionar. */
-export function ImportarExtrato() {
+export function ImportarExtrato({ setMes }: { setMes: (m: string) => void }) {
   const entrada = useRef<HTMLInputElement>(null);
   const toast = useToast();
   const [passo, setPasso] = useState<Passo>({ tipo: 'nada' });
@@ -56,7 +58,7 @@ export function ImportarExtrato() {
         const sugestao = porFinal.length === 1 ? porFinal[0].id : porTipo.length === 1 ? porTipo[0].id : null;
         setPasso({ tipo: 'cartao', ofx: lido, sugestao });
       } else {
-        const linhas = lerCSV(texto);
+        const linhas = pularPreambulo(lerCSV(texto));
         if (linhas.length < 1 || Math.max(...linhas.map((l) => l.length)) < 2) {
           return setErro('Não reconheci o arquivo. Use um extrato OFX ou CSV (colunas separadas por ; ou ,).');
         }
@@ -74,7 +76,7 @@ export function ImportarExtrato() {
     try {
       if (p.ofx) return await conferir(await prepararConciliacao(p.ofx, 'ofx', true, cartaoId));
       const linhas = p.csv!;
-      const lembrado = (await lerAjuste<Record<string, MapaCSV>>('mapasCsv', {}))[assinaturaCSV(linhas)];
+      const lembrado = (await lerAjuste<Record<string, MapaCSV>>('mapasCsv2', {}))[assinaturaCSV(linhas)];
       setPasso({ tipo: 'colunas', linhas, mapa: lembrado ?? adivinharMapa(linhas), cartaoId });
     } finally {
       setOcupado(false);
@@ -89,8 +91,8 @@ export function ImportarExtrato() {
     setOcupado(true);
     try {
       if (mapa.cabecalho) {
-        const mapas = await lerAjuste<Record<string, MapaCSV>>('mapasCsv', {});
-        await gravarAjuste('mapasCsv', { ...mapas, [assinaturaCSV(linhas)]: mapa });
+        const mapas = await lerAjuste<Record<string, MapaCSV>>('mapasCsv2', {});
+        await gravarAjuste('mapasCsv2', { ...mapas, [assinaturaCSV(linhas)]: mapa });
       }
       await conferir(await prepararConciliacao(aplicarMapa(linhas, mapa), 'csv', mapa.gastoNegativo, cartaoId));
     } finally {
@@ -106,8 +108,18 @@ export function ImportarExtrato() {
         n && `${n} ${n === 1 ? 'gasto adicionado' : 'gastos adicionados'}`,
         confirmados && `${confirmados} ${confirmados === 1 ? 'cartão confirmado' : 'cartões confirmados'}`,
       ].filter(Boolean);
+      // mostra o que entrou: abre Gastos no mês mais recente do extrato
+      const entraram = conc.itens.filter((i) => escolhidas.has(i.chave) && (i.situacao === 'faltando' || i.situacao === 'talvez'));
+      const meses = [...new Set(entraram.map((i) => mesDe(i.linha.data)))].sort();
+      const sem = entraram.filter((i) => !i.categoriaId).length;
+      if (n && sem) partes.push(`${sem} sem categoria (em A revisar)`);
+      if (n && meses.length > 1) partes.push(`de ${nomeDoMes(meses[0])} a ${nomeDoMes(meses[meses.length - 1])}`);
       toast(partes.length ? partes.join(', ') : 'Nada adicionado');
       setPasso({ tipo: 'nada' });
+      if (n) {
+        setMes(meses[meses.length - 1]);
+        ir('gastos');
+      }
     } catch (e) {
       toast(`Nada foi adicionado: ${(e as Error).message}`, 'perigo');
     } finally {
@@ -245,6 +257,7 @@ function EscolherColunas({
     return `Coluna ${c + 1}${exemplo ? `: ${exemplo.slice(0, 24)}` : ''}`;
   };
   const amostra = aplicarMapa(linhas.slice(0, (mapa.cabecalho ? 1 : 0) + 4), mapa);
+  const separadas = mapa.credito !== undefined;
   const campo = (rotulo: string, chave: 'data' | 'descricao' | 'valor') => (
     <label className="campo">
       <span>{rotulo}</span>
@@ -272,8 +285,29 @@ function EscolherColunas({
       </label>
       {campo('Data', 'data')}
       {campo('Descrição', 'descricao')}
-      {campo('Valor', 'valor')}
-      <div className="campo">
+      {campo(separadas ? 'Débito (gastos)' : 'Valor', 'valor')}
+      <label className="campo">
+        <span>Crédito (entradas), se ficar em outra coluna</span>
+        <select
+          className="entrada"
+          value={mapa.credito ?? ''}
+          onChange={(e) =>
+            setMapa({
+              ...mapa,
+              credito: e.target.value === '' ? undefined : Number(e.target.value),
+              ...(e.target.value === '' ? {} : { gastoNegativo: true }),
+            })
+          }
+        >
+          <option value="">Não tem: é tudo na mesma coluna</option>
+          {Array.from({ length: colunas }, (_, c) => (
+            <option key={c} value={c}>
+              {nomeColuna(c)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!separadas && (<div className="campo">
         <span className="rotulo-campo">No arquivo, os gastos aparecem</span>
         <div className="segmentos" role="group" aria-label="Sinal dos gastos">
           <button type="button" aria-pressed={mapa.gastoNegativo} onClick={() => setMapa({ ...mapa, gastoNegativo: true })}>
@@ -284,7 +318,7 @@ function EscolherColunas({
           </button>
         </div>
         <p className="dica">Extrato de conta costuma ter gastos negativos; fatura de cartão, positivos.</p>
-      </div>
+      </div>)}
 
       <div className="campo">
         <span className="rotulo-campo">Como o app está lendo</span>

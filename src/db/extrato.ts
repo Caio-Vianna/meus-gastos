@@ -2,7 +2,8 @@ import { db, novoId, type Gasto, type Importado } from './db';
 import { cartoesComComprasImportadas, cartoesDaFatura, faturaJaContada, nomeCartao, relacaoCartao } from '../lib/cartoes';
 import type { ExtratoLido, LinhaExtrato, LinhaRuim } from '../lib/extrato';
 import { sha256Hex } from '../lib/hash';
-import { normalizarTexto, regraParaLoja } from '../lib/regras';
+import { explicarSugestao, sugerirCategoria } from '../lib/categorizar';
+import { normalizarTexto } from '../lib/regras';
 
 export const DIAS_TOLERANCIA = 3;
 
@@ -23,7 +24,8 @@ export interface ItemConciliacao {
     semCartao?: boolean;
   };
   categoriaId: string | null;
-  regra?: string;
+  /** por que esta categoria: regra do usuário ou palavra comum */
+  porque?: string;
   /** vem marcado para adicionar? */
   marcado: boolean;
   aviso?: string;
@@ -108,8 +110,9 @@ export async function prepararConciliacao(
   );
 
   const datas = debitos.map((d) => d.linha.data).sort();
-  const [regras, importados, todos, cartoes] = await Promise.all([
+  const [regras, categorias, importados, todos, cartoes] = await Promise.all([
     db.regras.toArray(),
+    db.categorias.toArray(),
     db.importados.bulkGet(chaves),
     db.gastos.toArray(),
     db.cartoes.toArray(),
@@ -121,7 +124,7 @@ export async function prepararConciliacao(
   const jaImportadas = new Set(importados.filter((x): x is Importado => !!x).map((x) => x.hash));
 
   const itens: ItemConciliacao[] = debitos.map(({ linha, valor }, i) => {
-    const regra = regraParaLoja(linha.descricao, regras);
+    const sugestao = sugerirCategoria(linha.descricao, regras, categorias);
     const fatura = RE_FATURA.test(normalizarTexto(linha.descricao));
     const repetido = jaImportadas.has(chaves[i]);
     // pagamento de fatura de cartão cadastrado com compras importadas: não é gasto
@@ -142,8 +145,8 @@ export async function prepararConciliacao(
       linha,
       valorCentavos: valor,
       situacao: repetido ? ('repetido' as const) : ('faltando' as const),
-      categoriaId: regra?.categoriaId ?? null,
-      ...(regra ? { regra: regra.texto } : {}),
+      categoriaId: sugestao?.categoriaId ?? null,
+      ...(sugestao ? { porque: explicarSugestao(sugestao) } : {}),
       // só vem marcado o que falta de verdade (e não parece pagamento de fatura)
       marcado: !repetido && !fatura,
       ...(fatura ? { aviso: 'Parece pagamento de fatura: as compras do cartão talvez já estejam no app.' } : {}),

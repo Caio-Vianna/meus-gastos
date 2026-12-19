@@ -162,7 +162,8 @@ export function extrairValor(corpo: string): { centavos: number | null; duvida?:
 
 const PADROES_LOJA: RegExp[] = [
   // "Compra de R$ 32,90 em IFOOD"
-  /R\$\s*[\d.,]+\s+(?:em|no|na|com)\s+([^\n]+)/i,
+  // (pula "em 3x", "em 3x de R$ 10,00 sem juros": não é o nome da loja)
+  /R\$\s*[\d.,]+\s+(?:em\s+\d{1,2}\s*x\s+(?:de\s+R\$\s*[\d.,]+\s+)?(?:sem juros\s+)?)?(?:em|no|na|com)\s+([^\n]+)/i,
   // "Compra aprovada em PADARIA X no valor de R$ 10,00"
   /(?:compra|pagamento|estorno)(?:\s+(?:aprovad[ao]|realizad[ao]|efetuad[ao]|da compra))?\s+(?:em|no|na)\s+([^\n]+?)\s+(?:no valor de|valor|de)\s+R\$/i,
   // "Pix enviado de R$ 50,00 para Fulano"

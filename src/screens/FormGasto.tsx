@@ -1,7 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import type { Gasto, Pendencia } from '../db/db';
 import { adicionarGasto, atualizarGasto, excluirGasto, lancarPendencia } from '../db/repo';
-import { regraParaLoja } from '../lib/regras';
+import { explicarSugestao, sugerirCategoria } from '../lib/categorizar';
 import { PerguntaRegra } from '../ui/PerguntaRegra';
 import { dataValida, formatarData, hojeSP } from '../lib/dates';
 import { textoDoAlerta, type Alerta } from '../lib/limites';
@@ -40,8 +40,9 @@ export function FormGasto({ inicial, pendencia }: { inicial?: Gasto; pendencia?:
   const [pergunta, setPergunta] = useState<{ loja: string; categoriaId: string } | null>(null);
   const terminarPergunta = useCallback(() => voltar('inicio'), []);
 
-  const regraSugerida = !categoriaTocada && regras && descricao.trim() ? regraParaLoja(descricao, regras) : undefined;
-  const categoriaFinal = categoriaTocada ? categoriaId : (regraSugerida?.categoriaId ?? null);
+  const sugestao =
+    !categoriaTocada && regras && categorias && descricao.trim() ? sugerirCategoria(descricao, regras, categorias) : undefined;
+  const categoriaFinal = categoriaTocada ? categoriaId : (sugestao?.categoriaId ?? null);
 
   function escolherCategoria(id: string | null) {
     setCategoriaTocada(true);
@@ -155,7 +156,7 @@ export function FormGasto({ inicial, pendencia }: { inicial?: Gasto; pendencia?:
         {categorias && (
           <ChipsCategorias categorias={categorias} selecionada={categoriaFinal} onEscolher={escolherCategoria} permitirNenhuma />
         )}
-        {regraSugerida && <p className="dica-regra">Escolhida pela regra "{regraSugerida.texto}". Toque em outra para trocar.</p>}
+        {sugestao && <p className="dica-regra">Escolhida pela {explicarSugestao(sugestao)}. Toque em outra para trocar.</p>}
         {!categoriaFinal && <p className="dica">Sem categoria, o gasto fica em "A revisar".</p>}
       </div>
 

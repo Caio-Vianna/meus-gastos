@@ -1,4 +1,4 @@
-import { db, novoId, type Gasto, type Importado, type Pendencia, type Regra } from './db';
+import { db, novoId, type Gasto, type Importado, type Pendencia } from './db';
 import {
   classificar,
   dataDoRegistro,
@@ -18,13 +18,14 @@ import {
   type CartaoIdentificado,
 } from '../lib/cartoes';
 import { formatarReais } from '../lib/money';
-import { normalizarTexto, regraParaLoja } from '../lib/regras';
+import { explicarSugestao, sugerirCategoria } from '../lib/categorizar';
+import { normalizarTexto } from '../lib/regras';
 
 export interface NovoGasto {
   hash: string;
   gasto: Gasto;
-  /** texto da regra que escolheu a categoria */
-  regra?: string;
+  /** por que esta categoria: regra do usuário ou palavra comum */
+  porque?: string;
 }
 
 export interface EstornoPlanejado {
@@ -87,8 +88,9 @@ function menosDias(data: string, dias: number): string {
 export async function prepararImportacao(texto: string, agora: Date = new Date()): Promise<PlanoImportacao> {
   const registros = lerRegistros(texto);
   const hashes = await Promise.all(registros.map(impressaoDigital));
-  const [regras, jaImportados, gastosBanco, cartoes] = await Promise.all([
+  const [regras, categorias, jaImportados, gastosBanco, cartoes] = await Promise.all([
     db.regras.toArray(),
+    db.categorias.toArray(),
     db.importados.bulkGet(hashes),
     db.gastos.toArray(),
     db.cartoes.toArray(),
@@ -160,13 +162,13 @@ export async function prepararImportacao(texto: string, agora: Date = new Date()
     }
 
     if (c.tipo === 'compra') {
-      const regra: Regra | undefined = c.loja ? regraParaLoja(c.loja, regras) : undefined;
+      const sugestao = c.loja ? sugerirCategoria(c.loja, regras, categorias) : undefined;
       const motivo = c.duvida ?? (c.loja ? undefined : 'A loja não foi identificada no aviso.');
       const gasto: Gasto = {
         id: novoId(),
         valorCentavos: c.valorCentavos,
         descricao: c.loja ?? `Compra (${r.banco || 'banco'})`,
-        categoriaId: regra?.categoriaId ?? null,
+        categoriaId: sugestao?.categoriaId ?? null,
         data,
         origem: 'txt',
         revisar: !!motivo,
@@ -175,7 +177,7 @@ export async function prepararImportacao(texto: string, agora: Date = new Date()
         criadoEm: iso,
         atualizadoEm: iso,
       };
-      plano.novos.push({ hash, gasto, ...(regra ? { regra: regra.texto } : {}) });
+      plano.novos.push({ hash, gasto, ...(sugestao ? { porque: explicarSugestao(sugestao) } : {}) });
       saldo.set(gasto.id, gasto.valorCentavos);
       continue;
     }

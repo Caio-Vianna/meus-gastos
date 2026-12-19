@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { aplicarImportacao, prepararImportacao, resumirPlano, type PlanoImportacao } from '../db/importacao';
-import { formatarData } from '../lib/dates';
+import { formatarData, mesDe } from '../lib/dates';
 import { TEXTO_IGNORADO, type MotivoIgnorado } from '../lib/gastosTxt';
 import { formatarReais } from '../lib/money';
 import { Folha } from '../ui/componentes';
@@ -12,7 +12,7 @@ import { useToast } from '../ui/toast';
 const LIMITE_ARQUIVO = 10 * 1024 * 1024;
 
 /** Botão "Importar gastos.txt" + resumo antes de salvar. */
-export function ImportarTxt() {
+export function ImportarTxt({ setMes }: { setMes: (m: string) => void }) {
   const entrada = useRef<HTMLInputElement>(null);
   const toast = useToast();
   const categorias = useCategorias();
@@ -57,8 +57,12 @@ export function ImportarTxt() {
       ].filter(Boolean);
       toast(partes.length ? partes.join(', ') : 'Nada novo para salvar');
       const temRevisar = resumirPlano(plano).revisar > 0;
+      // mostra o que entrou: abre o mês do gasto mais recente do arquivo
+      const ultima = plano.novos.map((n) => n.gasto.data).sort().at(-1);
       setPlano(null);
+      if (ultima) setMes(mesDe(ultima));
       if (temRevisar) ir('revisar');
+      else if (ultima) ir('gastos');
     } catch (e) {
       toast(`A importação falhou e nada foi salvo: ${(e as Error).message}`, 'perigo');
     } finally {
@@ -146,7 +150,7 @@ export function ImportarTxt() {
                         </span>
                         <span className="sub">
                           {formatarData(n.gasto.data)} · {cat ? cat.nome : 'sem categoria'}
-                          {n.regra ? ` (regra "${n.regra}")` : ''}
+                          {n.porque ? ` (${n.porque})` : ''}
                           {n.gasto.cartaoId && mapaCartoes.get(n.gasto.cartaoId) ? ` · ${nomeCartao(mapaCartoes.get(n.gasto.cartaoId)!)}` : ''}
                           {n.gasto.cartaoAConfirmar && <span className="marca-revisar">· cartão a confirmar</span>}
                           {n.gasto.revisar && <span className="marca-revisar">· revisar</span>}

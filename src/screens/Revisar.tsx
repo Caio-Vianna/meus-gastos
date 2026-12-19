@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useMemo, useState } from 'react';
 import { db, type Gasto, type Pendencia } from '../db/db';
-import { abaterEstorno, confirmarCartao, descartarPendencia, excluirGasto, resolverRevisao } from '../db/repo';
+import { abaterEstorno, confirmarCartao, descartarPendencia, excluirGasto, resolverRevisao, separarSemCategoria } from '../db/repo';
+import { sugerirCategoria } from '../lib/categorizar';
 import { nomeCartao } from '../lib/cartoes';
 import { ChipsCartoes } from '../ui/cartoes';
 import { formatarData, formatarDia } from '../lib/dates';
@@ -10,7 +11,7 @@ import { formatarReais } from '../lib/money';
 import { normalizarTexto } from '../lib/regras';
 import { ordenarRecentes } from '../lib/resumo';
 import { ChipsCategorias, Confirmar, Folha } from '../ui/componentes';
-import { useCartoes, useCategorias, useMapaCartoes, useMapaCategorias, useParaRevisar, usePendencias } from '../ui/dados';
+import { useCartoes, useCategorias, useMapaCartoes, useMapaCategorias, useParaRevisar, usePendencias, useRegras } from '../ui/dados';
 import { PerguntaRegra } from '../ui/PerguntaRegra';
 import { ir } from '../ui/rota';
 import { useToast } from '../ui/toast';
@@ -18,6 +19,7 @@ import { useToast } from '../ui/toast';
 export function Revisar() {
   const itens = useParaRevisar();
   const pendencias = usePendencias();
+  const regras = useRegras();
   const categorias = useCategorias();
   const mapa = useMapaCategorias(categorias);
   const cartoes = useCartoes();
@@ -30,7 +32,13 @@ export function Revisar() {
   const lista = useMemo(() => ordenarRecentes(itens ?? []), [itens]);
   const fecharPergunta = useCallback(() => setPergunta(null), []);
 
-  if (!itens || !categorias || !pendencias) return null;
+  if (!itens || !categorias || !pendencias || !regras) return null;
+  const separaveis = itens.filter((g) => g.categoriaId === null && sugerirCategoria(g.descricao, regras, categorias)).length;
+
+  async function separar() {
+    const n = await separarSemCategoria();
+    toast(`${n} ${n === 1 ? 'gasto separado' : 'gastos separados'} por categoria`);
+  }
 
   async function escolher(g: Gasto, categoriaId: string) {
     const alertas = await resolverRevisao(g.id, categoriaId);
@@ -76,6 +84,12 @@ export function Revisar() {
           <strong>Nada para revisar.</strong>
           Quando um gasto ficar sem categoria ou um aviso não for entendido, ele aparece aqui.
         </div>
+      )}
+
+      {separaveis > 0 && (
+        <button type="button" className="btn btn-primario btn-bloco" onClick={separar}>
+          Separar {separaveis} {separaveis === 1 ? 'gasto' : 'gastos'} por categoria
+        </button>
       )}
 
       {pendencias.length > 0 && (

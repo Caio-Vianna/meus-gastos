@@ -41,7 +41,7 @@ export function App() {
       tela = <Revisar />;
       break;
     case 'ajustes':
-      tela = <Ajustes />;
+      tela = <Ajustes setMes={setMes} />;
       break;
     default:
       tela = <Inicio mes={mes} setMes={setMes} />;

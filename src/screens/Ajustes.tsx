@@ -28,7 +28,7 @@ import { useToast } from '../ui/toast';
 
 const NOMES_CORES = ['Azul', 'Laranja', 'Água', 'Amarelo', 'Rosa', 'Verde', 'Violeta', 'Vermelho', 'Cinza'];
 
-export function Ajustes() {
+export function Ajustes({ setMes }: { setMes: (m: string) => void }) {
   const categorias = useCategorias();
   const [editando, setEditando] = useState<Categoria | 'nova' | null>(null);
   const [editandoLimiteGeral, setEditandoLimiteGeral] = useState(false);
@@ -84,12 +84,12 @@ export function Ajustes() {
           <strong>gastos.txt</strong>: o arquivo que o Atalhos grava (em Arquivos ou no iCloud Drive). Pode importar o arquivo
           inteiro sempre: o que já entrou não se repete.
         </p>
-        <ImportarTxt />
+        <ImportarTxt setMes={setMes} />
         <p className="dica">
           <strong>Extrato</strong> (OFX ou CSV do banco): o app compara com seus gastos e mostra só o que falta. Você escolhe o que
           adicionar.
         </p>
-        <ImportarExtrato />
+        <ImportarExtrato setMes={setMes} />
       </div>
 
       <SecaoRegras />

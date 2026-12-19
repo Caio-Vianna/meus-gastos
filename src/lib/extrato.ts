@@ -149,18 +149,26 @@ export function lerOFX(texto: string): ExtratoLido {
 
 // ---------- CSV ----------
 
+/**
+ * O separador certo é o que divide mais linhas na mesma quantidade de colunas. Não exige que
+ * todas dividam: muitos bancos põem linhas soltas (conta, período) antes da tabela.
+ */
 export function detectarSeparador(texto: string): string {
-  const amostra = texto.split(/\r?\n/).filter((l) => l.trim()).slice(0, 8);
+  const amostra = texto.split(/\r?\n/).filter((l) => l.trim()).slice(0, 40);
   let melhor = ',';
-  let melhorNota = -1;
-  for (const sep of [';', ',', '\t', '|']) {
-    const contagens = amostra.map((l) => contarFora(l, sep));
-    const minimo = Math.min(...contagens);
-    const constante = contagens.every((c) => c === contagens[0]);
-    const nota = minimo * (constante ? 2 : 1);
-    if (minimo > 0 && nota > melhorNota) {
-      melhor = sep;
-      melhorNota = nota;
+  let melhorNota = 0;
+  for (const sep of [';', '\t', '|', ',']) {
+    const vezes = new Map<number, number>();
+    for (const l of amostra) {
+      const n = contarFora(l, sep);
+      if (n > 0) vezes.set(n, (vezes.get(n) ?? 0) + 1);
+    }
+    for (const [n, linhas] of vezes) {
+      const nota = linhas * 100 + n;
+      if (nota > melhorNota) {
+        melhor = sep;
+        melhorNota = nota;
+      }
     }
   }
   return melhor;
@@ -214,9 +222,42 @@ export interface MapaCSV {
   data: number;
   descricao: number;
   valor: number;
+  /** coluna de entradas, quando débito e crédito vêm separados; "valor" é então a dos débitos */
+  credito?: number;
   cabecalho: boolean;
   /** true: gastos vêm negativos (extrato de conta); false: positivos (fatura de cartão) */
   gastoNegativo: boolean;
+}
+
+const RE_COL = {
+  data: /\b(data|date|dt)\b/,
+  valor: /\b(valor|amount|quantia|montante|vlr)\b/,
+  debito: /\b(debito|debitos|saida|saidas)\b/,
+  credito: /\b(credito|creditos|entrada|entradas)\b/,
+  saldo: /\b(saldo|balance)\b/,
+};
+/** da mais específica para a mais genérica: "Descrição" ganha de "Histórico" */
+const RE_DESCRICAO = [
+  /\b(descricao|description|detalhe|detalhes)\b/,
+  /\b(estabelecimento|title|titulo)\b/,
+  /\b(historico|memo)\b/,
+  /\b(lancamento|lancamentos)\b/,
+];
+const COM_CENTAVOS = /\d[.,]\d{2}\b/;
+
+/** Tira as linhas soltas (banco, conta, período) que vêm antes da tabela. */
+export function pularPreambulo(linhas: string[][]): string[][] {
+  const cab = linhas.slice(0, 40).findIndex((l) => {
+    const nomes = l.map(normalizarTexto);
+    const temData = nomes.some((n) => RE_COL.data.test(n));
+    const temValor = nomes.some((n) => RE_COL.valor.test(n) || RE_COL.debito.test(n));
+    return l.length >= 3 && temData && temValor && !l.some((c) => lerDataExtrato(c));
+  });
+  if (cab >= 0) return linhas.slice(cab);
+  // sem nomes conhecidos: se a tabela começa mais abaixo, guarda a linha logo acima (pode ser o cabeçalho)
+  const dado = linhas.findIndex((l) => l.some((c) => lerDataExtrato(c)) && l.some((c) => COM_CENTAVOS.test(c)));
+  if (dado <= 1) return linhas;
+  return linhas.slice(linhas[dado - 1].length === linhas[dado].length ? dado - 1 : dado);
 }
 
 /** Palpite inicial de colunas, cabeçalho e sinal. Você confere e corrige na tela. */
@@ -224,9 +265,10 @@ export function adivinharMapa(linhas: string[][]): MapaCSV {
   const primeira = linhas[0] ?? [];
   const colunas = Math.max(0, ...linhas.slice(0, 10).map((l) => l.length));
   const nomes = primeira.map(normalizarTexto);
-  const cabecalho = primeira.length > 0 && !primeira.some((c) => lerDataExtrato(c)) && !primeira.some((c) => /\d[.,]\d{2}\b/.test(c));
+  const cabecalho = primeira.length > 0 && !primeira.some((c) => lerDataExtrato(c)) && !primeira.some((c) => COM_CENTAVOS.test(c));
   const dados = linhas.slice(cabecalho ? 1 : 0, 30);
-  const acharNome = (re: RegExp) => (cabecalho ? nomes.findIndex((n) => re.test(n)) : -1);
+  const acharNome = (re: RegExp, evitar: number[] = []) =>
+    cabecalho ? nomes.findIndex((n, c) => !evitar.includes(c) && re.test(n)) : -1;
   const acharDado = (ok: (v: string) => boolean, evitar: number[] = []) => {
     for (let c = 0; c < colunas; c++) {
       if (evitar.includes(c)) continue;
@@ -235,16 +277,34 @@ export function adivinharMapa(linhas: string[][]): MapaCSV {
     }
     return -1;
   };
-  let data = acharNome(/\b(data|date|dt)\b/);
+  let data = acharNome(RE_COL.data);
   if (data < 0) data = acharDado((v) => !!lerDataExtrato(v));
-  let valor = acharNome(/\b(valor|amount|quantia|montante|vlr)\b/);
-  if (valor < 0) valor = acharDado((v) => lerValorExtrato(v) !== null && /\d[.,]\d{1,2}\b|^\(?-?\d+\)?$/.test(v), [data]);
-  let descricao = acharNome(/\b(descricao|historico|lancamento|estabelecimento|title|titulo|memo|detalhe|description)\b/);
+  const saldo = acharNome(RE_COL.saldo);
+
+  let valor = acharNome(RE_COL.valor, [data, saldo]);
+  // débito e crédito em colunas separadas (sem uma coluna "Valor")
+  let credito: number | undefined;
+  if (valor < 0) {
+    const deb = acharNome(RE_COL.debito, [data, saldo]);
+    const cred = acharNome(RE_COL.credito, [data, saldo, deb]);
+    if (deb >= 0) {
+      valor = deb;
+      if (cred >= 0) credito = cred;
+    }
+  }
+  // com centavos primeiro: número de documento também é "número", mas não é dinheiro
+  const dinheiro = (v: string) => lerValorExtrato(v) !== null && /\d[.,]\d{1,2}\b/.test(v);
+  if (valor < 0) valor = acharDado(dinheiro, [data, saldo]);
+  if (valor < 0) valor = acharDado((v) => lerValorExtrato(v) !== null, [data, saldo]);
+
+  const usadas = [data, valor, saldo, credito ?? -1];
+  let descricao = -1;
+  for (const re of RE_DESCRICAO) if (descricao < 0) descricao = acharNome(re, usadas);
   if (descricao < 0) {
     // a coluna com mais texto que não é data nem valor
     let maior = -1;
     for (let c = 0; c < colunas; c++) {
-      if (c === data || c === valor) continue;
+      if (usadas.includes(c)) continue;
       const media = dados.reduce((s, l) => s + (l[c]?.length ?? 0), 0) / Math.max(1, dados.length);
       if (media > maior) {
         maior = media;
@@ -258,9 +318,19 @@ export function adivinharMapa(linhas: string[][]): MapaCSV {
     data: Math.max(0, data),
     descricao: Math.max(0, descricao),
     valor: Math.max(0, valor),
+    ...(credito !== undefined ? { credito } : {}),
     cabecalho,
-    gastoNegativo: negativos >= valores.length / 2,
+    gastoNegativo: credito !== undefined || negativos >= valores.length / 2,
   };
+}
+
+/** Valor da linha, com sinal. Em colunas separadas: débito vira negativo e crédito, positivo. */
+function valorDaLinha(l: string[], mapa: MapaCSV): number | null {
+  const v = lerValorExtrato(l[mapa.valor] ?? '');
+  if (mapa.credito === undefined) return v;
+  if (v) return -Math.abs(v);
+  const c = lerValorExtrato(l[mapa.credito] ?? '');
+  return c === null ? v : Math.abs(c);
 }
 
 export function aplicarMapa(linhas: string[][], mapa: MapaCSV): ExtratoLido {
@@ -270,7 +340,7 @@ export function aplicarMapa(linhas: string[][], mapa: MapaCSV): ExtratoLido {
     const n = i + 1;
     const texto = l.join(' | ').slice(0, 160);
     const data = lerDataExtrato(l[mapa.data] ?? '');
-    const valor = lerValorExtrato(l[mapa.valor] ?? '');
+    const valor = valorDaLinha(l, mapa);
     const descricao = limparDescricao(l[mapa.descricao] ?? '');
     if (!data) return resultado.ruins.push({ linha: n, texto, motivo: 'Data ilegível' });
     if (valor === null) return resultado.ruins.push({ linha: n, texto, motivo: 'Valor ilegível' });

@@ -1,7 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import type { Gasto, Pendencia } from '../db/db';
 import { adicionarGasto, atualizarGasto, excluirGasto, lancarPendencia } from '../db/repo';
-import { explicarSugestao, sugerirCategoria } from '../lib/categorizar';
+import { explicarSugestao, pareceEntrada, sugerirCategoria } from '../lib/categorizar';
 import { PerguntaRegra } from '../ui/PerguntaRegra';
 import { dataValida, formatarData, hojeSP } from '../lib/dates';
 import { textoDoAlerta, type Alerta } from '../lib/limites';
@@ -150,6 +150,10 @@ export function FormGasto({ inicial, pendencia }: { inicial?: Gasto; pendencia?:
           maxLength={120}
         />
       </label>
+
+      {pareceEntrada(descricao) && (
+        <p className="aviso-motivo">Parece dinheiro recebido. Aqui entram só gastos: se você salvar, este valor soma no total.</p>
+      )}
 
       <div className="campo">
         <span className="rotulo-campo">Categoria</span>

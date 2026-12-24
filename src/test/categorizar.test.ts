@@ -7,6 +7,7 @@ import { adicionarGasto, criarCategoria, salvarRegra, separarSemCategoria } from
 import { sugerirCategoria } from '../lib/categorizar';
 import { adivinharMapa, aplicarMapa, lerCSV, pularPreambulo } from '../lib/extrato';
 import { extrairLoja, extrairValor } from '../lib/gastosTxt';
+import { regraCasa, sugerirTextoRegra } from '../lib/regras';
 
 beforeEach(async () => {
   await db.delete();
@@ -45,11 +46,22 @@ describe('categoria pelas palavras comuns', () => {
     ['MERCADO LIVRE', 'Outros'],
     ['UBER *TRIP', 'Transporte'],
     ['UBER EATS', 'Comida'],
+    // nomes cortados, colados ou com intermediador, como vêm nos extratos
+    ['SUPERMERC MODELO', 'Mercado'],
+    ['SUPERMERCADOSMODELO', 'Mercado'],
+    ['LANCH EXEMPLO', 'Comida'],
+    ['PAG*LANCHONETEMODELO', 'Comida'],
+    ['MP *PADARIAMODELO', 'Comida'],
+    ['POSTOMODELO', 'Transporte'],
+    ['PG *99 RIDE', 'Transporte'],
+    ['99FOOD', 'Comida'],
+    ['DROG EXEMPLO', 'Outros'],
+    ['AMAZON PRIME', 'Lazer'],
   ])('%s -> %s', async (loja, categoria) => {
     expect(await sugerir(loja)).toBe(categoria);
   });
 
-  it.each(['MERCADO PAGO *FULANO', 'BARBEARIA FICTICIA', 'LOJA 99', 'Pix enviado - FULANO FICTICIO'])('não inventa: %s', async (loja) => {
+  it.each(['MERCADO PAGO *FULANO', 'LOJAS FICTICIA', 'LOJA 99', 'Pix enviado - FULANO FICTICIO', 'Pix enviado - FULANA SALGADO', 'Pix enviado - FULANO VINHOTE', 'BAZAR AMAZONAS', 'Pix recebido - PADARIA FICTICIA'])('não inventa: %s', async (loja) => {
     expect(await sugerir(loja)).toBeUndefined();
   });
 
@@ -131,5 +143,31 @@ describe('aviso de compra parcelada', () => {
   ])('%s', (texto) => {
     expect(extrairLoja(texto)).toBe('LOJA FICTICIA');
     expect(extrairValor(texto).centavos).toBe(30000);
+  });
+});
+
+describe('texto sugerido para a regra', () => {
+  it.each([
+    ['Compra no débito - PADARIA FICTICIA', 'padaria ficticia'],
+    ['BAR E RESTAURANTE EXEMPLO', 'bar e restaurante'],
+    ['PIX ENVIADO FULANO DE TAL', 'fulano de tal'],
+    ['LOJA 24 HORAS', 'loja 24 horas'],
+    ['PAG*TABACARIA EXEMPLO 01', 'tabacaria exemplo'],
+  ])('%s -> %s', (loja, texto) => {
+    expect(sugerirTextoRegra(loja)).toBe(texto);
+    expect(regraCasa(texto, loja)).toBe(true); // a regra tem que valer para a própria loja
+  });
+});
+
+describe('dinheiro recebido no extrato', () => {
+  it('"Pix recebido" não vem marcado quando o arquivo traz tudo positivo, mas continua visível', async () => {
+    const linhas = lerCSV('Data;Descrição;Valor\n03/11/2026;PADARIA FICTICIA;45,90\n04/11/2026;Pix recebido Fulano Ficticio;39,00\n05/11/2026;Transferência Recebida - FULANA;80,00');
+    const mapa = adivinharMapa(linhas);
+    const c = await prepararConciliacao(aplicarMapa(linhas, mapa), 'csv', mapa.gastoNegativo);
+    expect(c.itens.map((i) => [i.linha.descricao, i.marcado, i.aviso])).toEqual([
+      ['PADARIA FICTICIA', true, undefined],
+      ['Pix recebido Fulano Ficticio', false, 'Parece dinheiro recebido, que não é gasto.'],
+      ['Transferência Recebida - FULANA', false, 'Parece dinheiro recebido, que não é gasto.'],
+    ]);
   });
 });

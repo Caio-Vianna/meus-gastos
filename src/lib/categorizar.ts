@@ -3,33 +3,73 @@ import { normalizarTexto, regraParaLoja } from './regras';
 
 /**
  * Palavras comuns em nomes de loja -> categoria inicial. Só valem quando nenhuma regra
- * do usuário serve. Comparadas por palavra inteira; a mais longa vence.
- * null = palavra que engana ("mercado pago" não é mercado): não sugere nada.
+ * do usuário serve. A palavra mais longa vence. Tudo local: nada é consultado fora do app.
+ *
+ * - "bar" casa só com a palavra inteira;
+ * - "supermerc*" casa com o começo da palavra, porque os bancos cortam e juntam nomes
+ *   ("SUPERMERC MODELO", "SUPERMERCADOSMODELO").
+ * - null = palavra que engana ("mercado pago" não é mercado): não sugere nada.
  */
 const PALAVRAS: Array<[string | null, string]> = [
   [
     'comida',
-    'ifd|padaria|panificadora|confeitaria|doceria|restaurante|rest|lanchonete|lanches|pizzaria|pizza|hamburgueria|burger|burguer|burger king|mcdonalds|mc donalds|subway|habibs|outback|churrascaria|espetinho|sushi|temakeria|acai|sorveteria|sorvetes|cafeteria|cafe|marmitaria|marmitex|pastelaria|salgados|almoco|jantar|lanche',
+    `ifd|padaria*|panif*|confeitaria*|doceria*|docerias|rest|restaur*|lanch*|pizza*|pizz|hamburg*|burger*|burguer*|burger king|mcdonald*|mc donald*|bk brasil
+    |subway|habibs|bobs|giraffas|spoleto|outback|madero|starbucks|dominos|kfc|popeyes|china in box|coco bambu|cacau show|kopenhagen|oakberry|rei do mate|ragazzo
+    |churrasc*|espetinho*|espetaria|sushi*|temaker*|yakisoba|acai*|sorvet*|gelateria*|gelato*|cafe|cafes|cafeteria*|coffee|marmit*|pastel|pastelaria*|pasteis
+    |salgados|salgadinho*|salgaderia*|salgadaria*|coxinha*|esfiha*|tapioca*|bistro|cantina*|quiosque*|kiosque*|self service|refeic*|refeitorio|gastronom*|galeteria|rotisser*|food|99food|99 food
+    |aiqfome|delivery much|almoco|jantar|lanche`,
   ],
-  ['bebida', 'bar|boteco|adega|cervejaria|choperia|bebidas|ze delivery|emporio da cerveja'],
+  [
+    'bebida',
+    'bar|bares|boteco*|botequim|adega*|cervej*|choper*|chopp*|bebida*|vinho|vinhos|vinhoteca*|vinicola*|pub|beer|drinks|ze delivery|emporio da cerveja',
+  ],
   [
     'transporte',
-    'posto|auto posto|combustivel|combustiveis|gasolina|etanol|estacionamento|estapar|pedagio|sem parar|conectcar|metro|metrorio|cptm|bilhete unico|onibus|viacao|rodoviaria|taxi|99app|99 app|99 pop|99 tecnologia|99 taxi|cabify|uber',
+    `posto|postos|posto*|auto posto|autoposto*|combustiv*|gasolina|etanol|shell box|estacionam*|estapar|parking|zona azul|pedagio*|sem parar|semparar|conectcar|veloe
+    |taggy|metro|metrorio|cptm|bilhete unico|onibus|viacao|rodoviaria|buser|clickbus|blablacar|taxi*|99app*|99 app|99 pop|99pop|99 ride|99 99|99 tecnologia|99 taxi|99taxi*
+    |cabify|uber|ubertrip|uberrides|uber trip|localiza rent*|latam`,
   ],
-  ['mercado', 'mercado|supermercado|supermercados|hipermercado|minimercado|mercearia|hortifruti|sacolao|quitanda|acougue|atacadista|pao de acucar|sams club'],
+  [
+    'mercado',
+    `merc|mercado|mercado*|supermerc*|hipermerc*|minimerc*|mini mercado|mercear*|mercearia*|hortif*|sacolao|quitanda|acoug*|casa de carnes|frigorif*|atacad*
+    |pao de acucar|sams club|carrefour*|assai*|tenda atacado|savegnago|jau serve|zaffari|angeloni|muffato|conveniencia*`,
+  ],
   [
     'lazer',
-    'cinema|cinemark|cinepolis|teatro|ingresso|ingressos|steam|playstation|xbox|nintendo|netflix|spotify|deezer|disney|globoplay|prime video|youtube premium|hbo',
+    `cinema*|cinemark*|cinepolis|teatro|ingresso*|sympla|eventim|ticketmaster|ticket360|steam|steamgames*|steampowered|playstation|xbox|nintendo|riot games|epic games|twitch|netflix*|spotify*
+    |deezer|disney*|globoplay|prime video|amazon prime|youtube*|hbo*|paramount*|crunchyroll|airbnb*|hotel|hoteis|pousada*|boliche|karaoke`,
   ],
   [
     'contas',
-    'boleto|energia|enel|cpfl|cemig|copel|equatorial|sabesp|sanepar|copasa|saneamento|conta de luz|conta de agua|comgas|internet|telecom|claro|vivo|tim|condominio|aluguel|iptu|ipva|mensalidade',
+    `boleto|energia|enel|cpfl|cemig|copel|celesc|equatorial|energisa|neoenergia|sabesp|sanepar|copasa|cedae|saneamento|conta de luz|conta de agua|comgas|internet
+    |telecom*|claro|vivo|tim|condomin*|aluguel|iptu|ipva|mensalidade|faculdade|anuidade|tarifa|iof|darf|financiamento|consorcio`,
   ],
-  ['outros', 'farmacia|farmacias|drogaria|drogarias|drogasil|droga raia|pague menos|petshop|pet shop|mercado livre|mercadolivre|amazon|shopee|magalu|shein|aliexpress'],
-  [null, 'mercado pago|mercadopago'],
+  [
+    'outros',
+    `farm|farmac*|drog|drogar*|drogas*|droga raia|pague menos|petshop*|pet shop|petz|cobasi|mercado livre|mercadolivre*|amazon|amazonmkt*|amazonprime*|shopee*|magalu*|magazine luiza|shein*
+    |aliexpress*|kabum|casas bahia|havan|renner|riachuelo|decathlon|centauro|leroy merlin|kalunga|papelaria*|livraria*|barbear*|barber*|cabeleir*|salao|otica*|clinica*
+    |laboratorio*|hospital|odonto*|academia*|smartfit|smart fit|wellhub|lavander*`,
+  ],
+  [null, 'mercado pago|mercadopago*'],
 ];
 
-const LISTA = PALAVRAS.flatMap(([categoria, textos]) => textos.split('|').map((texto) => ({ texto, categoria })));
+interface Palavra {
+  texto: string;
+  prefixo: boolean;
+  categoria: string | null;
+}
+
+const LISTA: Palavra[] = PALAVRAS.flatMap(([categoria, textos]) =>
+  textos.split('|').map((bruto) => {
+    const t = bruto.trim();
+    return { texto: t.replace('*', ''), prefixo: t.endsWith('*'), categoria };
+  }),
+).sort((a, b) => b.texto.length - a.texto.length); // a mais longa é testada primeiro
+
+function palavraComum(loja: string): Palavra | undefined {
+  const alvo = ` ${normalizarTexto(loja)} `;
+  return LISTA.find((p) => alvo.includes(p.prefixo ? ` ${p.texto}` : ` ${p.texto} `));
+}
 
 export interface Sugestao {
   categoriaId: string;
@@ -46,13 +86,22 @@ export function sugerirCategoria(
 ): Sugestao | undefined {
   const regra = regraParaLoja(loja, regras);
   if (regra) return { categoriaId: regra.categoriaId, texto: regra.texto, origem: 'regra' };
-  const palavra = regraParaLoja(loja, LISTA);
+  if (pareceEntrada(loja)) return undefined;
+  const palavra = palavraComum(loja);
   if (!palavra?.categoria) return undefined;
   const cat = categorias.find((c) => normalizarTexto(c.nome) === palavra.categoria);
   return cat && { categoriaId: cat.id, texto: palavra.texto, origem: 'palavra' };
 }
 
-/** "regra "ifood"" ou "palavra "padaria"", para explicar a escolha na tela. */
+/** `regra "ifood"` ou `palavra "padaria"`, para explicar a escolha na tela. */
 export function explicarSugestao(s: Pick<Sugestao, 'texto' | 'origem'>): string {
   return `${s.origem} "${s.texto}"`;
+}
+
+const RE_ENTRADA =
+  /\b(pix|transferencia|transf|ted|doc|deposito|pagamento|valor) recebid[ao]\b|\brecebid[ao] (pelo|por|via|de) pix\b|\brecebimento (de |via )?(pix|transferencia|ted)\b|\bvoce recebeu\b|\brecebeu (um )?pix\b/;
+
+/** O texto diz que é dinheiro que entrou ("Pix recebido de..."): não é gasto, seja qual for o sinal. */
+export function pareceEntrada(descricao: string): boolean {
+  return RE_ENTRADA.test(normalizarTexto(descricao));
 }

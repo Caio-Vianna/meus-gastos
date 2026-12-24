@@ -34,16 +34,30 @@ export function regraParaLoja<T extends Pick<Regra, 'texto'>>(loja: string, regr
   return melhor;
 }
 
-/** Sugestão de texto de regra a partir do nome da loja: "IFOOD *IFOOD" -> "ifood". */
+/** Palavras da operação, não da loja: "Compra no débito - PADARIA X" é a PADARIA X. */
+const DA_OPERACAO = new Set(
+  'compra compras no na de do da em para pelo pela por via com cartao credito debito pix qr code enviado enviada transf transferencia ted doc pagamento pagto pgto aprovada aprovado realizada realizado efetuada efetuado'.split(
+    ' ',
+  ),
+);
+
+/**
+ * Sugestão de texto de regra a partir do nome da loja: "IFOOD *IFOOD" -> "ifood".
+ * O texto é sempre um trecho seguido do nome, senão a regra não casaria com a própria loja.
+ */
 export function sugerirTextoRegra(loja: string): string {
-  const palavras = (s: string) =>
-    normalizarTexto(s)
-      .split(' ')
-      .filter((p) => p.length > 1 && !/^\d+$/.test(p));
+  const trecho = (s: string) => {
+    const p = normalizarTexto(s).split(' ').filter(Boolean);
+    // começo: palavras da operação e números de documento
+    while (p.length > 1 && (DA_OPERACAO.has(p[0]) || /^\d{3,}$/.test(p[0]))) p.shift();
+    const curto = p.slice(0, 3);
+    // fim: número da filial e letras soltas
+    while (curto.length > 1 && (/^\d+$/.test(curto[curto.length - 1]) || curto[curto.length - 1].length < 2)) curto.pop();
+    return curto.join(' ');
+  };
   const partes = loja.split('*');
-  let escolha = palavras(partes[0]);
+  const antes = trecho(partes[0]);
   // "PAG*FARMACIA X": a parte antes do * é só o intermediador de pagamento
-  if (escolha.join(' ').length < 4 && partes[1]) escolha = palavras(partes[1]);
-  if (!escolha.length) escolha = palavras(loja);
-  return escolha.slice(0, 3).join(' ');
+  if (antes.length < 4 && partes[1]?.trim()) return trecho(partes[1]);
+  return antes || trecho(loja);
 }

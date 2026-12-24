@@ -2,7 +2,7 @@ import { db, novoId, type Gasto, type Importado } from './db';
 import { cartoesComComprasImportadas, cartoesDaFatura, faturaJaContada, nomeCartao, relacaoCartao } from '../lib/cartoes';
 import type { ExtratoLido, LinhaExtrato, LinhaRuim } from '../lib/extrato';
 import { sha256Hex } from '../lib/hash';
-import { explicarSugestao, sugerirCategoria } from '../lib/categorizar';
+import { explicarSugestao, pareceEntrada, sugerirCategoria } from '../lib/categorizar';
 import { normalizarTexto } from '../lib/regras';
 
 export const DIAS_TOLERANCIA = 3;
@@ -127,6 +127,8 @@ export async function prepararConciliacao(
     const sugestao = sugerirCategoria(linha.descricao, regras, categorias);
     const fatura = RE_FATURA.test(normalizarTexto(linha.descricao));
     const repetido = jaImportadas.has(chaves[i]);
+    // "Pix recebido" nunca vem marcado, mesmo se o arquivo não usar sinal nas entradas
+    const entrada = pareceEntrada(linha.descricao);
     // pagamento de fatura de cartão cadastrado com compras importadas: não é gasto
     const deCartao = fatura ? cartoesDaFatura(linha.descricao, null, cartoes, cartaoId) : [];
     if (!repetido && fatura && faturaJaContada(deCartao, comImportadas)) {
@@ -147,8 +149,9 @@ export async function prepararConciliacao(
       situacao: repetido ? ('repetido' as const) : ('faltando' as const),
       categoriaId: sugestao?.categoriaId ?? null,
       ...(sugestao ? { porque: explicarSugestao(sugestao) } : {}),
-      // só vem marcado o que falta de verdade (e não parece pagamento de fatura)
-      marcado: !repetido && !fatura,
+      // só vem marcado o que falta de verdade (não fatura, não dinheiro recebido)
+      marcado: !repetido && !fatura && !entrada,
+      ...(entrada ? { aviso: 'Parece dinheiro recebido, que não é gasto.' } : {}),
       ...(fatura ? { aviso: 'Parece pagamento de fatura: as compras do cartão talvez já estejam no app.' } : {}),
     };
   });

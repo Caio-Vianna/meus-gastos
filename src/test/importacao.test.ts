@@ -174,20 +174,20 @@ describe('pendências', () => {
 describe('regras', () => {
   it('cria, atualiza pelo mesmo texto e aplica aos gastos sem categoria daquela loja', async () => {
     await importar(
-      aviso('2026-01-16T13:00:00-03:00', 'Compra de R$ 10,00 em OTICA FICTICIA 01') +
-        aviso('2026-01-17T13:00:00-03:00', 'Compra de R$ 20,00 em OTICA FICTICIA 02') +
+      aviso('2026-01-16T13:00:00-03:00', 'Compra de R$ 10,00 em TABACARIA FICTICIA 01') +
+        aviso('2026-01-17T13:00:00-03:00', 'Compra de R$ 20,00 em TABACARIA FICTICIA 02') +
         aviso('2026-01-17T14:00:00-03:00', 'Compra de R$ 5,00 em OUTRA LOJA'),
     );
     const outros = await catId('Outros');
-    const r1 = await salvarRegra('Ótica Fictícia', await catId('Lazer'));
-    const r2 = await salvarRegra('otica ficticia', outros);
+    const r1 = await salvarRegra('Tabacaria Fictícia', await catId('Lazer'));
+    const r2 = await salvarRegra('tabacaria ficticia', outros);
     expect(r2.id).toBe(r1.id);
-    expect(await aplicarRegraAosSemCategoria('otica ficticia', outros)).toBe(2);
+    expect(await aplicarRegraAosSemCategoria('tabacaria ficticia', outros)).toBe(2);
     const semCat = (await db.gastos.toArray()).filter(precisaRevisar).map((g) => g.descricao);
     expect(semCat).toEqual(['OUTRA LOJA']);
     // a próxima compra já chega categorizada
-    await importar(aviso('2026-01-20T13:00:00-03:00', 'Compra de R$ 8,00 em OTICA FICTICIA 03'));
-    const nova = (await db.gastos.toArray()).find((g) => g.descricao === 'OTICA FICTICIA 03')!;
+    await importar(aviso('2026-01-20T13:00:00-03:00', 'Compra de R$ 8,00 em TABACARIA FICTICIA 03'));
+    const nova = (await db.gastos.toArray()).find((g) => g.descricao === 'TABACARIA FICTICIA 03')!;
     expect(nova.categoriaId).toBe(outros);
   });
 

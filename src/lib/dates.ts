@@ -113,3 +113,10 @@ export function diasEntre(deISO: string, ate: Date = new Date()): number {
 export function capitalizar(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+const fmtMesCurto = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', month: 'short' });
+
+/** "2026-12" -> "Dez" */
+export function abreviarMes(mes: string): string {
+  return capitalizar(fmtMesCurto.format(meioDiaUTC(`${mes}-15`)).replace('.', ''));
+}

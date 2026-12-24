@@ -1,4 +1,5 @@
-import { useMemo, useState, type PointerEvent } from 'react';
+import { useCallback, useMemo, useState, type PointerEvent } from 'react';
+import type { Gasto } from '../db/db';
 import { corCss } from '../lib/cores';
 import { nomeDoMes } from '../lib/dates';
 import { caminhoFatia, chaveDaLinha, montarFatias, rotuloPorcentagem, type Fatia } from '../lib/fatias';
@@ -6,8 +7,9 @@ import { formatarReais } from '../lib/money';
 import { resumirMes } from '../lib/resumo';
 import { TrocaMes } from '../ui/componentes';
 import { useCartoes, useCategorias, useGastosDoMes } from '../ui/dados';
-import { nomeCartao } from '../lib/cartoes';
+import { nomeCartao, passaFiltroCartao } from '../lib/cartoes';
 import { ir } from '../ui/rota';
+import { LinhaMeses } from './LinhaMeses';
 
 const TAM = 240;
 const R_EXT = 116;
@@ -21,19 +23,10 @@ export function Grafico({ mes, setMes }: { mes: string; setMes: (m: string) => v
 
   const cartoes = useCartoes();
   const [filtroCartao, setFiltroCartao] = useState('');
-  const doFiltro = useMemo(
-    () =>
-      (gastos ?? []).filter((g) =>
-        !filtroCartao
-          ? true
-          : filtroCartao === 'confirmar'
-            ? !!g.cartaoAConfirmar
-            : filtroCartao === 'sem'
-              ? !g.cartaoId && !g.cartaoAConfirmar
-              : g.cartaoId === filtroCartao,
-      ),
-    [gastos, filtroCartao],
-  );
+  // pizza do mês ou linha dos últimos 12 meses
+  const [visao, setVisao] = useState<'mes' | 'linha'>('mes');
+  const passaCartao = useCallback((g: Gasto) => passaFiltroCartao(g, filtroCartao), [filtroCartao]);
+  const doFiltro = useMemo(() => (gastos ?? []).filter(passaCartao), [gastos, passaCartao]);
   const resumo = useMemo(() => resumirMes(doFiltro, categorias ?? []), [doFiltro, categorias]);
   const fatias = useMemo(() => montarFatias(resumo.linhas), [resumo]);
   const ranking = useMemo(() => resumo.linhas.filter((l) => l.totalCentavos > 0), [resumo]);
@@ -63,12 +56,25 @@ export function Grafico({ mes, setMes }: { mes: string; setMes: (m: string) => v
   return (
     <div className="tela">
       <div className="cabecalho">
-        <h1>Para onde foi</h1>
+        <h1>{visao === 'mes' ? 'Para onde foi' : 'Mês a mês'}</h1>
       </div>
-      <TrocaMes mes={mes} onMudar={(m) => {
-          setMes(m);
-          setSelecionada(null);
-        }} />
+      <div className="segmentos" role="group" aria-label="Tipo de gráfico">
+        <button type="button" aria-pressed={visao === 'mes'} onClick={() => setVisao('mes')}>
+          Por mês
+        </button>
+        <button type="button" aria-pressed={visao === 'linha'} onClick={() => setVisao('linha')}>
+          12 meses
+        </button>
+      </div>
+      {visao === 'mes' && (
+        <TrocaMes
+          mes={mes}
+          onMudar={(m) => {
+            setMes(m);
+            setSelecionada(null);
+          }}
+        />
+      )}
 
       {cartoes && cartoes.length > 0 && (
         <label className="campo">
@@ -93,7 +99,18 @@ export function Grafico({ mes, setMes }: { mes: string; setMes: (m: string) => v
         </label>
       )}
 
-      {fatias.length === 0 ? (
+      {visao === 'linha' ? (
+        <LinhaMeses
+          categorias={categorias}
+          passaCartao={passaCartao}
+          onAbrirMes={(m) => {
+            setMes(m);
+            setSelecionada(null);
+            setVisao('mes');
+            window.scrollTo(0, 0);
+          }}
+        />
+      ) : fatias.length === 0 ? (
         <div className="cartao vazio">
           <strong>Nenhum gasto em {nomeDoMes(mes)}.</strong>
           Quando você lançar gastos, a pizza mostra a fatia de cada categoria.

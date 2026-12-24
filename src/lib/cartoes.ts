@@ -169,3 +169,11 @@ export function faturaAtual(cartao: Pick<Cartao, 'tipo' | 'fechamentoDia' | 'ven
 export function nomeCartao(c: Pick<Cartao, 'apelido' | 'final'>): string {
   return c.final ? `${c.apelido} ••${c.final}` : c.apelido;
 }
+
+/** Filtro de cartão das telas: '' = todos, 'confirmar', 'sem' ou o id de um cartão. */
+export function passaFiltroCartao(g: Pick<Gasto, 'cartaoId' | 'cartaoAConfirmar'>, filtro: string): boolean {
+  if (!filtro) return true;
+  if (filtro === 'confirmar') return !!g.cartaoAConfirmar;
+  if (filtro === 'sem') return !g.cartaoId && !g.cartaoAConfirmar;
+  return g.cartaoId === filtro;
+}
